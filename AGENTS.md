@@ -37,9 +37,12 @@ permanent tests.
 
 ## Code review
 
-- Lead with the most important actionable findings. Give the location and
-  enough context to understand what triggers the problem, why it matters, and
-  what should happen. Scale the detail to the issue. Say what you verified by
-  running the code and what you inferred. Include a verification step when it
-  helps me check my fix.
+- Write findings as plain Markdown in the chat reply so they remain readable
+  after I edit the code. Use file and line links for locations. Skip inline
+  review comments and code-comment directives.
+- Lead with the most important actionable findings. Explain what triggers each
+  issue, what the code does, why it matters, and what to change. When reporting
+  a check, give the relevant input or condition, the result, and what it shows.
+- Distinguish what the code does from what you infer about my intent. Flag
+  concrete downsides even when the behavior may be intentional.
 - Keep replies concise. Skip cosmetic nits and filler.

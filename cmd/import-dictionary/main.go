@@ -49,17 +49,14 @@ type Gloss struct {
 }
 
 var DB_PATH = "./jmdict.db"
+var NEW_TEMP_DB_PATH = "./jmdict-temp.db"
+var DICT_FILE_PATH = "./jmdict-all-3.6.2.json"
 
 func main() {
-	if err := os.Remove(DB_PATH); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Fatalf("Failed to remove old db: %v", err)
-	}
-
-	db, err := NewDatabase(DB_PATH)
+	db, err := NewDatabase(NEW_TEMP_DB_PATH)
 	if err != nil {
 		log.Fatalf("Failed to open database: %v", err)
 	}
-	defer db.Close()
 
 	fmt.Println("Connected to sqlite")
 
@@ -77,10 +74,11 @@ func main() {
 	for _, dictEntry := range dictEntries {
 		word := dictEntry.Word
 
-		_, err := db.Exec("INSERT INTO entries(id, entry) VALUES(?, ?)", word.Id, dictEntry.RawEntry)
+		_, err := db.Exec("INSERT INTO entries(id, entry) VALUES(?, ?)", word.Id, string(dictEntry.RawEntry))
 		if err != nil {
 			log.Fatalf("We failed to insert the entry value %v\n", err)
 		}
+		fmt.Printf("entry %s is written\n", word.Id)
 
 		for _, kana := range word.Kana {
 			kanaId := rand.Text()
@@ -113,6 +111,8 @@ func main() {
 		}
 		fmt.Println("All english forms are written")
 	}
+	db.Close()
+	os.Rename(NEW_TEMP_DB_PATH, DB_PATH)
 }
 
 func NewDatabase(dbPath string) (*sql.DB, error) {
@@ -142,7 +142,7 @@ func InitialiseSchema(db *sql.DB) error {
 func readJMDictFile() ([]DictionaryEntry, error) {
 	var dictEntries []DictionaryEntry
 
-	dictFile, err := os.Open("jmdict-all-3.6.2.json")
+	dictFile, err := os.Open(DICT_FILE_PATH)
 	if err != nil {
 		return dictEntries, err
 	}
@@ -163,6 +163,10 @@ func readJMDictFile() ([]DictionaryEntry, error) {
 
 	if err := json.Unmarshal(byteValue, &dictionary); err != nil {
 		return dictEntries, err
+	}
+
+	if len(dictionary.RawEntries) == 0 {
+		return dictEntries, fmt.Errorf("There are no words provided in the %s file", DICT_FILE_PATH)
 	}
 
 	for _, entry := range dictionary.RawEntries {
