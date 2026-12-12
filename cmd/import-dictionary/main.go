@@ -53,30 +53,50 @@ var NEW_TEMP_DB_PATH = "./jmdict-temp.db"
 var DICT_FILE_PATH = "./jmdict-all-3.6.2.json"
 
 func main() {
-	db, err := NewDatabase(NEW_TEMP_DB_PATH)
-	if err != nil {
-		log.Fatalf("Failed to open database: %v", err)
-	}
-
-	fmt.Println("Connected to sqlite")
-
-	if err := InitialiseSchema(db); err != nil {
-		log.Fatalf("Failed to initialise schma: %v", err)
-	}
-
 	dictEntries, err := readJMDictFile()
 	if err != nil {
 		log.Fatalf("Failed to read words: %v", err)
 	}
+	err = buildNewDatabase(dictEntries)
+	if err != nil {
+		log.Fatalf("Error while building new db: %v", err)
+	}
+	err = os.Rename(NEW_TEMP_DB_PATH, DB_PATH)
+	if err != nil {
+		log.Fatalf("Failed to replace old db with a new db: %v", err)
+	}
+}
+
+func buildNewDatabase(entries []DictionaryEntry) (err error) {
+	if err := os.Remove(NEW_TEMP_DB_PATH); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("Failed to remove old temp db file: %v", err)
+	}
+
+	db, err := NewDatabase(NEW_TEMP_DB_PATH)
+	if err != nil {
+		return fmt.Errorf("Failed to open database: %v", err)
+	}
+
+	defer func() {
+		if closeErr := db.Close(); err == nil && closeErr != nil {
+			err = fmt.Errorf("Failed to close db connection: %v", closeErr)
+		}
+	}()
+
+	fmt.Println("Connected to sqlite")
+
+	if err := InitialiseSchema(db); err != nil {
+		return fmt.Errorf("Failed to initialise schma: %v", err)
+	}
 
 	fmt.Println("Words read!")
 
-	for _, dictEntry := range dictEntries {
+	for _, dictEntry := range entries {
 		word := dictEntry.Word
 
 		_, err := db.Exec("INSERT INTO entries(id, entry) VALUES(?, ?)", word.Id, string(dictEntry.RawEntry))
 		if err != nil {
-			log.Fatalf("We failed to insert the entry value %v\n", err)
+			return fmt.Errorf("We failed to insert the entry value %v\n", err)
 		}
 		fmt.Printf("entry %s is written\n", word.Id)
 
@@ -84,7 +104,7 @@ func main() {
 			kanaId := rand.Text()
 			_, err := db.Exec("INSERT INTO japanese_forms(id, form, type, entry_id) VALUES(?, ?, ?, ?)", kanaId, kana.Text, "kana", word.Id)
 			if err != nil {
-				log.Fatalf("We failed to insert kana form: %v", err)
+				return fmt.Errorf("We failed to insert kana form: %v", err)
 			}
 		}
 		fmt.Println("All kana forms are written")
@@ -93,7 +113,7 @@ func main() {
 			kanjiId := rand.Text()
 			_, err := db.Exec("INSERT INTO japanese_forms(id, form, type, entry_id) VALUES(?, ?, ?, ?)", kanjiId, kanji.Text, "kanji", word.Id)
 			if err != nil {
-				log.Fatalf("We failed to insert kanji form: %v", err)
+				return fmt.Errorf("We failed to insert kanji form: %v", err)
 			}
 		}
 		fmt.Println("All kanji forms are written")
@@ -105,14 +125,13 @@ func main() {
 				}
 				_, err := db.Exec("INSERT INTO english_forms(entry_id, gloss) VALUES(?, ?)", word.Id, gloss.Text)
 				if err != nil {
-					log.Fatalf("We failed to inser english form: %v", err)
+					return fmt.Errorf("We failed to inser english form: %v", err)
 				}
 			}
 		}
 		fmt.Println("All english forms are written")
 	}
-	db.Close()
-	os.Rename(NEW_TEMP_DB_PATH, DB_PATH)
+	return err
 }
 
 func NewDatabase(dbPath string) (*sql.DB, error) {
