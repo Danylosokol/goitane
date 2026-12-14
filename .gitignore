@@ -1,3 +1,4 @@
 .env
 jmdict.db
 jmdict-all-*.*.*.json
+.DS_Store

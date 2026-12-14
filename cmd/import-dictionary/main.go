@@ -3,11 +3,8 @@ package main
 import (
 	"crypto/rand"
 	"database/sql"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"time"
@@ -15,45 +12,12 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-type Words struct {
-	Words []Word `json:"words"`
-}
-
-type DictionaryEntry struct {
-	Word     Word
-	RawEntry jsontext.Value
-}
-
-type Word struct {
-	Id    string      `json:"id"`
-	Kanji []KanjiForm `json:"kanji"`
-	Kana  []KanaForm  `json:"kana"`
-	Sense []Sense     `json:"sense"`
-}
-
-type KanaForm struct {
-	Text string `json:"text"`
-}
-
-type KanjiForm struct {
-	Text string `json:"text"`
-}
-
-type Sense struct {
-	Gloss []Gloss `json:"gloss"`
-}
-
-type Gloss struct {
-	Lang string `json:"lang"`
-	Text string `json:"text"`
-}
-
-var DB_PATH = "./jmdict.db"
-var NEW_TEMP_DB_PATH = "./jmdict-temp.db"
-var DICT_FILE_PATH = "./jmdict-all-3.6.2.json"
+var dbPath = "./jmdict.db"
+var newTempDBPath = "./jmdict-temp.db"
+var dictFilePath = "./jmdict-all-3.6.2.json"
 
 func main() {
-	dictEntries, err := readJMDictFile()
+	dictEntries, err := getJMDictContent(dictFilePath)
 	if err != nil {
 		log.Fatalf("Failed to read words: %v", err)
 	}
@@ -61,18 +25,18 @@ func main() {
 	if err != nil {
 		log.Fatalf("Error while building new db: %v", err)
 	}
-	err = os.Rename(NEW_TEMP_DB_PATH, DB_PATH)
+	err = os.Rename(newTempDBPath, dbPath)
 	if err != nil {
 		log.Fatalf("Failed to replace old db with a new db: %v", err)
 	}
 }
 
 func buildNewDatabase(entries []DictionaryEntry) (err error) {
-	if err := os.Remove(NEW_TEMP_DB_PATH); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(newTempDBPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("Failed to remove old temp db file: %v", err)
 	}
 
-	db, err := NewDatabase(NEW_TEMP_DB_PATH)
+	db, err := NewDatabase(newTempDBPath)
 	if err != nil {
 		return fmt.Errorf("Failed to open database: %v", err)
 	}
@@ -156,51 +120,6 @@ func NewDatabase(dbPath string) (*sql.DB, error) {
 func InitialiseSchema(db *sql.DB) error {
 	_, err := db.Exec(schema)
 	return err
-}
-
-func readJMDictFile() ([]DictionaryEntry, error) {
-	var dictEntries []DictionaryEntry
-
-	dictFile, err := os.Open(DICT_FILE_PATH)
-	if err != nil {
-		return dictEntries, err
-	}
-	defer dictFile.Close()
-
-	byteValue, err := io.ReadAll(dictFile)
-
-	if err != nil {
-		return dictEntries, err
-	}
-
-	mbSize := len(byteValue) / 1048576
-	fmt.Printf("the size of our dictionary is %vmb\n", mbSize)
-
-	var dictionary struct {
-		RawEntries []jsontext.Value `json:"words"`
-	}
-
-	if err := json.Unmarshal(byteValue, &dictionary); err != nil {
-		return dictEntries, err
-	}
-
-	if len(dictionary.RawEntries) == 0 {
-		return dictEntries, fmt.Errorf("There are no words provided in the %s file", DICT_FILE_PATH)
-	}
-
-	for _, entry := range dictionary.RawEntries {
-		var word Word
-		if err := json.Unmarshal(entry, &word); err != nil {
-			return dictEntries, err
-		}
-		dictEntry := DictionaryEntry{
-			Word:     word,
-			RawEntry: entry,
-		}
-		dictEntries = append(dictEntries, dictEntry)
-	}
-
-	return dictEntries, nil
 }
 
 const schema = `
