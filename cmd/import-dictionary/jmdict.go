@@ -7,27 +7,19 @@ import (
 	"os"
 )
 
-type Words struct {
-	Words []Word `json:"words"`
-}
-
 type DictionaryEntry struct {
 	Word     Word
 	RawEntry jsontext.Value
 }
 
 type Word struct {
-	Id    string      `json:"id"`
-	Kanji []KanjiForm `json:"kanji"`
-	Kana  []KanaForm  `json:"kana"`
+	ID    string      `json:"id"`
+	Kanji []JapaneseForm `json:"kanji"`
+	Kana  []JapaneseForm  `json:"kana"`
 	Sense []Sense     `json:"sense"`
 }
 
-type KanaForm struct {
-	Text string `json:"text"`
-}
-
-type KanjiForm struct {
+type JapaneseForm struct {
 	Text string `json:"text"`
 }
 
@@ -67,7 +59,7 @@ func parseJMDictEntries(content []byte)([]DictionaryEntry, error){
 			return dictEntries, err
 		}
 
-		if word.Id == "" {
+		if word.ID == "" {
 			return nil, fmt.Errorf("The word ID is empty")
 		}
 		
