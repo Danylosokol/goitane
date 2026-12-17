@@ -53,9 +53,9 @@ func buildNewDatabase(entries []DictionaryEntry, dbPath string) (err error) {
 		if err != nil {
 			return err
 		}
+		fmt.Printf("Entry %s is added\n", dictEntry.Word.ID)
 	}
-	err = tx.Commit()
-	return err
+	return tx.Commit()
 }
 
 func saveEntry(entry DictionaryEntry, tx *sql.Tx) error {
@@ -64,29 +64,25 @@ func saveEntry(entry DictionaryEntry, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("entry %s is written\n", word.ID)
 
 	err = saveForms(word.Kana, Kana, word.ID, tx)
 	if err != nil {
 		return err
 	}
-	fmt.Println("All kana forms are written")
 
 	err = saveForms(word.Kanji, Kanji, word.ID, tx)
 	if err != nil {
 		return err
 	}
-	fmt.Println("All kanji forms are written")
 
 	err = saveEnglishGlosses(word.Sense, word.ID, tx)
-	fmt.Println("All english forms are written")
 	return err
 }
 
 func saveWord(entry DictionaryEntry, tx *sql.Tx) error {
 	_, err := tx.Exec("INSERT INTO entries(id, entry) VALUES(?, ?)", entry.Word.ID, string(entry.RawEntry))
 	if err != nil {
-		return fmt.Errorf("we failed to insert the entry value %v\n", err)
+		return fmt.Errorf("we failed to insert the value of %s entry: %w\n", entry.Word.ID, err)
 	}
 	return nil
 }
@@ -96,7 +92,7 @@ func saveForms(forms []JapaneseForm, formType FormType, wordID string, tx *sql.T
 		id := rand.Text()
 		_, err := tx.Exec("INSERT INTO japanese_forms(id, form, type, entry_id) VALUES(?, ?, ?, ?)", id, form.Text, formType, wordID)
 		if err != nil {
-			return fmt.Errorf("we failed to insert the japanese form: %v\n", err)
+			return fmt.Errorf("we failed to insert the japanese form of %s entry: %w\n", wordID, err)
 		}
 	}
 	return nil
@@ -110,7 +106,7 @@ func saveEnglishGlosses(senses []Sense, wordID string, tx *sql.Tx) error {
 			}
 			_, err := tx.Exec("INSERT INTO english_forms(entry_id, gloss) VALUES(?, ?)", wordID, gloss.Text)
 			if err != nil {
-				return fmt.Errorf("we failed to inser english form: %v", err)
+				return fmt.Errorf("we failed to inser english form of %s entry: %w", wordID, err)
 			}
 		}
 	}
