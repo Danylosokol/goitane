@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	"database/sql"
 	"errors"
@@ -12,20 +11,20 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-type FormType string
+type formType string
 
 const (
-	Kanji FormType = "kanji"
-	Kana  FormType = "kana"
+	kanji formType = "kanji"
+	kana  formType = "kana"
 )
 
-type EntryWriter struct {
+type entryWriter struct {
 	insertEntry        *sql.Stmt
 	insertJapaneseForm *sql.Stmt
 	insertEnglishForm  *sql.Stmt
 }
 
-func buildNewDatabase(entries []DictionaryEntry, dbPath string) (err error) {
+func buildNewDatabase(entries []dictionaryEntry, dbPath string) (err error) {
 	if err := os.Remove(dbPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("failed to remove old temp db file: %v", err)
 	}
@@ -49,20 +48,19 @@ func buildNewDatabase(entries []DictionaryEntry, dbPath string) (err error) {
 
 	fmt.Println("Words read!")
 
-	ctx := context.Background()
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := db.Begin()
 	if err != nil {
 		return fmt.Errorf("failed to start transaction %w", err)
 	}
 	defer tx.Rollback()
 
-	writer, err := buildEntryWriter(tx)
+	writer, err := newEntryWriter(tx)
 	if err != nil {
 		return err
 	}
 
 	for _, dictEntry := range entries {
-		err = saveEntry(dictEntry, writer)
+		err = writer.saveEntry(dictEntry)
 		if err != nil {
 			return err
 		}
@@ -71,62 +69,39 @@ func buildNewDatabase(entries []DictionaryEntry, dbPath string) (err error) {
 	return tx.Commit()
 }
 
-func buildEntryWriter(tx *sql.Tx) (EntryWriter, error) {
-	insertEntry, err := tx.Prepare("INSERT INTO entries(id, entry) VALUES(?, ?)")
-	if err != nil {
-		return EntryWriter{}, fmt.Errorf("failed to prepare insert entry statement: %w", err)
-	}
-
-	insertJapaneseForm, err := tx.Prepare("INSERT INTO japanese_forms(id, form, type, entry_id) VALUES(?, ?, ?, ?)")
-	if err != nil {
-		return EntryWriter{}, fmt.Errorf("failed to prepare insert japanese form statement: %w", err)
-	}
-
-	insertEnglishForm, err := tx.Prepare("INSERT INTO english_forms(entry_id, gloss) VALUES(?, ?)")
-	if err != nil {
-		return EntryWriter{}, fmt.Errorf("failed to prepare english form statement: %w", err)
-	}
-	entryWriter := EntryWriter{
-		insertEntry,
-		insertJapaneseForm,
-		insertEnglishForm,
-	}
-	return entryWriter, nil
-}
-
-func saveEntry(entry DictionaryEntry, writer EntryWriter) error {
+func (w entryWriter) saveEntry(entry dictionaryEntry) error {
 	word := entry.Word
-	err := writer.saveWord(entry)
+	err := w.saveWord(entry)
 	if err != nil {
 		return err
 	}
 
-	err = writer.saveForms(word.Kana, Kana, word.ID)
+	err = w.saveForms(word.Kana, kana, word.ID)
 	if err != nil {
 		return err
 	}
 
-	err = writer.saveForms(word.Kanji, Kanji, word.ID)
+	err = w.saveForms(word.Kanji, kanji, word.ID)
 	if err != nil {
 		return err
 	}
 
-	err = writer.saveEnglishGlosses(word.Sense, word.ID)
+	err = w.saveEnglishGlosses(word.Sense, word.ID)
 	return err
 }
 
-func (writer EntryWriter) saveWord(entry DictionaryEntry) error {
-	_, err := writer.insertEntry.Exec(entry.Word.ID, string(entry.RawEntry))
+func (w entryWriter) saveWord(entry dictionaryEntry) error {
+	_, err := w.insertEntry.Exec(entry.Word.ID, string(entry.RawEntry))
 	if err != nil {
 		return fmt.Errorf("we failed to insert the value of %s entry: %w\n", entry.Word.ID, err)
 	}
 	return nil
 }
 
-func (writer EntryWriter) saveForms(forms []JapaneseForm, formType FormType, wordID string) error {
+func (w entryWriter) saveForms(forms []japaneseForm, formType formType, wordID string) error {
 	for _, form := range forms {
 		id := rand.Text()
-		_, err := writer.insertJapaneseForm.Exec(id, form.Text, formType, wordID)
+		_, err := w.insertJapaneseForm.Exec(id, form.Text, formType, wordID)
 		if err != nil {
 			return fmt.Errorf("we failed to insert the japanese form of %s entry: %w\n", wordID, err)
 		}
@@ -134,13 +109,13 @@ func (writer EntryWriter) saveForms(forms []JapaneseForm, formType FormType, wor
 	return nil
 }
 
-func (writer EntryWriter) saveEnglishGlosses(senses []Sense, wordID string) error {
+func (w entryWriter) saveEnglishGlosses(senses []sense, wordID string) error {
 	for _, sense := range senses {
 		for _, gloss := range sense.Gloss {
 			if gloss.Lang != "eng" {
 				continue
 			}
-			_, err := writer.insertEnglishForm.Exec(wordID, gloss.Text)
+			_, err := w.insertEnglishForm.Exec(wordID, gloss.Text)
 			if err != nil {
 				return fmt.Errorf("we failed to inser english form of %s entry: %w", wordID, err)
 			}
@@ -171,6 +146,29 @@ func openDB(dbPath string) (*sql.DB, error) {
 func initSchema(db *sql.DB) error {
 	_, err := db.Exec(schema)
 	return err
+}
+
+func newEntryWriter(tx *sql.Tx) (entryWriter, error) {
+	insertEntry, err := tx.Prepare("INSERT INTO entries(id, entry) VALUES(?, ?)")
+	if err != nil {
+		return entryWriter{}, fmt.Errorf("failed to prepare insert entry statement: %w", err)
+	}
+
+	insertJapaneseForm, err := tx.Prepare("INSERT INTO japanese_forms(id, form, type, entry_id) VALUES(?, ?, ?, ?)")
+	if err != nil {
+		return entryWriter{}, fmt.Errorf("failed to prepare insert japanese form statement: %w", err)
+	}
+
+	insertEnglishForm, err := tx.Prepare("INSERT INTO english_forms(entry_id, gloss) VALUES(?, ?)")
+	if err != nil {
+		return entryWriter{}, fmt.Errorf("failed to prepare english form statement: %w", err)
+	}
+	entryWriter := entryWriter{
+		insertEntry,
+		insertJapaneseForm,
+		insertEnglishForm,
+	}
+	return entryWriter, nil
 }
 
 const schema = `

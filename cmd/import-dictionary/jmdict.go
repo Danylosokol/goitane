@@ -7,32 +7,32 @@ import (
 	"os"
 )
 
-type DictionaryEntry struct {
-	Word     Word
+type dictionaryEntry struct {
+	Word     word
 	RawEntry jsontext.Value
 }
 
-type Word struct {
+type word struct {
 	ID    string      `json:"id"`
-	Kanji []JapaneseForm `json:"kanji"`
-	Kana  []JapaneseForm  `json:"kana"`
-	Sense []Sense     `json:"sense"`
+	Kanji []japaneseForm `json:"kanji"`
+	Kana  []japaneseForm  `json:"kana"`
+	Sense []sense     `json:"sense"`
 }
 
-type JapaneseForm struct {
+type japaneseForm struct {
 	Text string `json:"text"`
 }
 
-type Sense struct {
-	Gloss []Gloss `json:"gloss"`
+type sense struct {
+	Gloss []gloss `json:"gloss"`
 }
 
-type Gloss struct {
+type gloss struct {
 	Lang string `json:"lang"`
 	Text string `json:"text"`
 }
 
-func getJMDictContent(filePath string) ([]DictionaryEntry, error) {
+func getJMDictContent(filePath string) ([]dictionaryEntry, error) {
 	fileContent, err := os.ReadFile(filePath)
 	if err != nil {
 		return nil, err
@@ -40,8 +40,8 @@ func getJMDictContent(filePath string) ([]DictionaryEntry, error) {
 	return parseJMDictEntries(fileContent)
 }
 
-func parseJMDictEntries(content []byte)([]DictionaryEntry, error){
-	var dictEntries []DictionaryEntry
+func parseJMDictEntries(content []byte)([]dictionaryEntry, error){
+	var dictEntries []dictionaryEntry
 	var dictionary struct {
 		RawEntries []jsontext.Value `json:"words"`
 	}
@@ -54,7 +54,7 @@ func parseJMDictEntries(content []byte)([]DictionaryEntry, error){
 	}
 
 	for _, entry := range dictionary.RawEntries {
-		var word Word
+		var word word
 		if err := json.Unmarshal(entry, &word); err != nil {
 			return dictEntries, err
 		}
@@ -63,7 +63,7 @@ func parseJMDictEntries(content []byte)([]DictionaryEntry, error){
 			return nil, fmt.Errorf("The word ID is empty")
 		}
 		
-		dictEntry := DictionaryEntry{
+		dictEntry := dictionaryEntry{
 			Word:     word,
 			RawEntry: entry,
 		}
