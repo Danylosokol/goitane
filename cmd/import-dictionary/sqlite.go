@@ -20,7 +20,6 @@ const (
 )
 
 type EntryWriter struct {
-	tx                 *sql.Tx
 	insertEntry        *sql.Stmt
 	insertJapaneseForm *sql.Stmt
 	insertEnglishForm  *sql.Stmt
@@ -50,14 +49,17 @@ func buildNewDatabase(entries []DictionaryEntry, dbPath string) (err error) {
 
 	fmt.Println("Words read!")
 
-	writer, err := buildEntryWriter(db)
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to start transaction %w", err)
+	}
+	defer tx.Rollback()
+
+	writer, err := buildEntryWriter(tx)
 	if err != nil {
 		return err
 	}
-	defer writer.tx.Rollback()
-	defer writer.insertEntry.Close()
-	defer writer.insertJapaneseForm.Close()
-	defer writer.insertEnglishForm.Close()
 
 	for _, dictEntry := range entries {
 		err = saveEntry(dictEntry, writer)
@@ -66,16 +68,10 @@ func buildNewDatabase(entries []DictionaryEntry, dbPath string) (err error) {
 		}
 		fmt.Printf("Entry %s is added\n", dictEntry.Word.ID)
 	}
-	return writer.tx.Commit()
+	return tx.Commit()
 }
 
-func buildEntryWriter(db *sql.DB) (EntryWriter, error) {
-	ctx := context.Background()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return EntryWriter{}, fmt.Errorf("failed to start transaction %v", err)
-	}
-
+func buildEntryWriter(tx *sql.Tx) (EntryWriter, error) {
 	insertEntry, err := tx.Prepare("INSERT INTO entries(id, entry) VALUES(?, ?)")
 	if err != nil {
 		return EntryWriter{}, fmt.Errorf("failed to prepare insert entry statement: %w", err)
@@ -91,7 +87,6 @@ func buildEntryWriter(db *sql.DB) (EntryWriter, error) {
 		return EntryWriter{}, fmt.Errorf("failed to prepare english form statement: %w", err)
 	}
 	entryWriter := EntryWriter{
-		tx,
 		insertEntry,
 		insertJapaneseForm,
 		insertEnglishForm,
